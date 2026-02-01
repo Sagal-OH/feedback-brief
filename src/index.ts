@@ -155,10 +155,81 @@ export default {
 		  
 
 		
-		if (url.pathname === "/brief") {
-			return new Response("Brief route — daily PM feedback brief will appear here");
-		}
-
-		return new Response("Feedback Brief Worker is running");
-	},
-};
+		  if (url.pathname === "/brief") {
+			const feedbackText = mockFeedback
+			  .map((f) => `Source: ${f.source}\nFeedback: ${f.text}`)
+			  .join("\n\n");
+		  
+			const aiResponse = await env.AI.run(
+			  "@cf/meta/llama-3-8b-instruct",
+			  {
+				messages: [
+				  {
+					role: "system",
+					content:
+					  "You are a senior Product Manager summarizing customer feedback for internal stakeholders.",
+				  },
+				  {
+					role: "user",
+					content: `
+		  Write a concise Daily Product Feedback Brief for a PM.
+		  
+		  Include:
+		  1. Top 3 issues (ranked by urgency)
+		  2. Why each issue matters
+		  3. Suggested PM action for each issue
+		  
+		  Use clear, direct language.
+		  No markdown. No bullet symbols. Short paragraphs.
+		  
+		  Feedback:
+		  ${feedbackText}
+					`,
+				  },
+				],
+			  }
+			);
+		  
+			const briefText =
+			  typeof aiResponse.response === "string"
+				? aiResponse.response
+				: JSON.stringify(aiResponse.response, null, 2);
+		  
+			const html = `
+			  <html>
+				<head>
+				  <title>Daily Feedback Brief</title>
+				  <style>
+					body {
+					  font-family: Arial, sans-serif;
+					  max-width: 800px;
+					  margin: 40px auto;
+					  line-height: 1.6;
+					}
+					h1 {
+					  margin-bottom: 10px;
+					}
+					p {
+					  margin-bottom: 16px;
+					}
+				  </style>
+				</head>
+				<body>
+				  <h1>Daily Product Feedback Brief</h1>
+				  <p><em>Generated automatically from customer feedback</em></p>
+				  <hr />
+				  <p>${briefText.replace(/\n/g, "<br/>")}</p>
+				</body>
+			  </html>
+			`;
+		  
+			return new Response(html, {
+			  headers: { "Content-Type": "text/html" },
+			});
+		  }
+		  
+		  return new Response("Feedback Brief Worker is running");
+		},
+	};
+	
+		
