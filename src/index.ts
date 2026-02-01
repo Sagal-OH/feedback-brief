@@ -12,7 +12,12 @@
  */
 
 
-
+export interface Env {
+	AI: {
+	  run: (model: string, input: any) => Promise<any>;
+	};
+  }
+  
 
 
 
@@ -46,9 +51,9 @@ const mockFeedback = [
   
 
 
-
 export default {
-	async fetch(request: Request): Promise<Response> {
+	async fetch(request: Request, env: Env): Promise<Response> {
+
 		const url = new URL(request.url);
 
 		if (url.pathname === "/seed") {
@@ -68,10 +73,88 @@ export default {
 			);
 		  }
 		  
-		if (url.pathname === "/analyze") {
-			return new Response("Analyze route — AI analysis will run here");
-		}
+		
+		  if (url.pathname === "/analyze") {
+			const feedbackText = mockFeedback
+			  .map((f) => `Source: ${f.source}\nFeedback: ${f.text}`)
+			  .join("\n\n");
+		  
+			const aiResponse = await env.AI.run(
+			  "@cf/meta/llama-3-8b-instruct",
+			  {
+				messages: [
+				  {
+					role: "system",
+					content:
+					  "You are a product analyst helping a Product Manager understand customer feedback.",
+				  },
+				  {
+					role: "user",
+					
+					
+				
+					content: `
+					You MUST return a single valid JSON object.
+					DO NOT include markdown.
+					DO NOT include explanations.
+					DO NOT include backticks.
+					
+					Return this exact shape:
+					
+					{
+					  "themes": [
+						{
+						  "theme": string,
+						  "sentiment": "Positive" | "Neutral" | "Negative",
+						  "urgency": "High" | "Medium" | "Low",
+						  "summary": string,
+						  "examples": string[]
+						}
+					  ]
+					}
+					
+					Analyze the following feedback:
+					
+					${feedbackText}
+					`,
+					
 
+
+				  },
+				],
+			  }
+			);
+
+
+		  
+			let parsed;
+
+			try {
+			  parsed =
+				typeof aiResponse.response === "string"
+				  ? JSON.parse(aiResponse.response)
+				  : aiResponse.response;
+			} catch (error) {
+			  parsed = {
+				error: "AI returned invalid JSON",
+				raw_response: aiResponse.response,
+			  };
+			}
+			
+			return new Response(JSON.stringify(parsed, null, 2), {
+			  headers: { "Content-Type": "application/json" },
+			});
+			
+
+
+
+
+
+
+		  }
+		  
+
+		
 		if (url.pathname === "/brief") {
 			return new Response("Brief route — daily PM feedback brief will appear here");
 		}
